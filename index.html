@@ -650,7 +650,7 @@
                     }
                 }
             })
-            .catch(err => console.log('يعمل بالنظام المحلي المؤقت: ' + err.message));
+            .catch(err => { console.log('roster error', err); showToast('تعذر جلب أسماء الطالبات من المنظومة: ' + err.message); });
         }
 
         function saveTeachersToCloud() {
