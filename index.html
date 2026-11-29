@@ -597,8 +597,6 @@
     </div>
 
     <script>
-        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyWInbabg5vzYQyhNuNffSQeRCz4-vdaYDqnz6LwyKXOj8-wEnzQP8EqLf_6xVtaEW8gw/exec";
-
         // ===== الربط مع منظومة إدارة المركز (الحجز يُسجَّل هناك أيضاً وقوائم الطالبات منها) =====
         const SYSTEM_URL = "https://script.google.com/macros/s/AKfycbwCmU8pdw_5Uwp3v0QWj7jtE-yI4FPSSBaACNVOTBEQMCn0cvEFcwMeQMzx2pHNdnCj/exec";
         const SYSTEM_FORM_KEY = "lateefa-exams-2026"; // نفس EXAM_FORM_KEY في code.gs
@@ -641,7 +639,7 @@
 
         function syncTeachersFromCloud() {
             // المصدر المعتمد: منظومة إدارة المركز (وإن تعذّر الوصول إليها تُستخدم القائمة القديمة)
-            systemCall('examFormRoster').catch(() => fetch(SCRIPT_URL + '?action=getTeachersAndStudents').then(res => res.json()))
+            systemCall('examFormRoster')
             .then(data => {
                 if (Array.isArray(data) && data.length > 0) {
                     teachersData = data;
@@ -656,15 +654,10 @@
         }
 
         function saveTeachersToCloud() {
+            // القوائم مصدرها منظومة إدارة المركز؛ هذا التعديل محلي مؤقت على هذا الجهاز فقط
             localStorage.setItem('cachedTeachersData', JSON.stringify(teachersData));
             populateTeachersDropdowns();
-            fetch(SCRIPT_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'saveTeachersAndStudents', data: teachersData }),
-                redirect: 'follow'
-            }).then(() => showToast('تم تحديث الشيت السحابي بنجاح!'))
-              .catch(e => console.log(e));
+            showToast('تم التعديل على هذا الجهاز فقط — لتعديل القوائم نهائياً استخدمي المنظومة');
         }
 
         function populateTeachersDropdowns() {
@@ -1094,21 +1087,9 @@
                 if(record.testType === 'اختبار تلاوة') record.score = document.getElementById('tajweedScore').value; 
             }
 
-            // يُرسل الحجز إلى الشيت القديم وإلى منظومة إدارة المركز معاً
-            const oldSave = fetch(SCRIPT_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'saveRecord', record: record }),
-                redirect: 'follow'
-            }).then(response => response.json());
-            const sysSave = systemCall('examFormSubmit', { record: record });
-            Promise.allSettled([oldSave, sysSave]).then(([o, n]) => {
-                const oldOk = o.status === 'fulfilled' && o.value && o.value.status === 'success';
-                const sysOk = n.status === 'fulfilled';
-                if (!oldOk && !sysOk) throw new Error((o.reason && o.reason.message) || (n.reason && n.reason.message) || (o.value && o.value.message) || 'حدث خطأ غير متوقع');
-                if (!sysOk) console.warn('لم يصل الحجز لمنظومة الإدارة:', n.reason);
-                return { status: 'success', sysOk: sysOk };
-            })
+            // يُسجَّل الحجز مباشرة في منظومة إدارة المركز
+            systemCall('examFormSubmit', { record: record })
+            .then(() => ({ status: 'success' }))
             .then(data => {
                 if(data.status === 'success') {
                     lastSavedTeacher = record.teacher;
@@ -1172,8 +1153,7 @@
             document.getElementById('summaryTableBody').innerHTML = '';
             document.getElementById('printSummaryView').classList.remove('hidden-section');
 
-            fetch(SCRIPT_URL + '?action=getData')
-            .then(res => res.json())
+            systemCall('examFormData')
             .then(data => {
                 buildTeacherSummary(lastSavedTeacher, data);
             })
@@ -1214,8 +1194,7 @@
             document.getElementById('loadingData').classList.remove('hidden-section');
             document.getElementById('dashboardContent').classList.add('hidden-section');
 
-            fetch(SCRIPT_URL + '?action=getData')
-            .then(res => res.json())
+            systemCall('examFormData')
             .then(data => {
                 dbData = data;
                 renderDashboard();
