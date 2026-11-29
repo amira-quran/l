@@ -599,6 +599,15 @@
     <script>
         const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyWInbabg5vzYQyhNuNffSQeRCz4-vdaYDqnz6LwyKXOj8-wEnzQP8EqLf_6xVtaEW8gw/exec";
 
+        // ===== الربط مع منظومة إدارة المركز (الحجز يُسجَّل هناك أيضاً وقوائم الطالبات منها) =====
+        const SYSTEM_URL = "https://script.google.com/macros/s/AKfycbwCmU8pdw_5Uwp3v0QWj7jtE-yI4FPSSBaACNVOTBEQMCn0cvEFcwMeQMzx2pHNdnCj/exec";
+        const SYSTEM_FORM_KEY = "lateefa-exams-2026"; // نفس EXAM_FORM_KEY في code.gs
+        function systemCall(action, payload) {
+            payload = Object.assign({ key: SYSTEM_FORM_KEY }, payload || {});
+            return fetch(SYSTEM_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, payload: payload }), redirect: 'follow' })
+                .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.error || 'خطأ'); return j.data; });
+        }
+
         const APP_PASSWORD = "1234";
         const ADMIN_PASSWORD = "4321";
         
@@ -631,8 +640,8 @@
         }
 
         function syncTeachersFromCloud() {
-            fetch(SCRIPT_URL + '?action=getTeachersAndStudents')
-            .then(res => res.json())
+            // المصدر المعتمد: منظومة إدارة المركز (وإن تعذّر الوصول إليها تُستخدم القائمة القديمة)
+            systemCall('examFormRoster').catch(() => fetch(SCRIPT_URL + '?action=getTeachersAndStudents').then(res => res.json()))
             .then(data => {
                 if (Array.isArray(data) && data.length > 0) {
                     teachersData = data;
@@ -1085,13 +1094,21 @@
                 if(record.testType === 'اختبار تلاوة') record.score = document.getElementById('tajweedScore').value; 
             }
 
-            fetch(SCRIPT_URL, {
+            // يُرسل الحجز إلى الشيت القديم وإلى منظومة إدارة المركز معاً
+            const oldSave = fetch(SCRIPT_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify({ action: 'saveRecord', record: record }),
                 redirect: 'follow'
+            }).then(response => response.json());
+            const sysSave = systemCall('examFormSubmit', { record: record });
+            Promise.allSettled([oldSave, sysSave]).then(([o, n]) => {
+                const oldOk = o.status === 'fulfilled' && o.value && o.value.status === 'success';
+                const sysOk = n.status === 'fulfilled';
+                if (!oldOk && !sysOk) throw new Error((o.reason && o.reason.message) || (n.reason && n.reason.message) || (o.value && o.value.message) || 'حدث خطأ غير متوقع');
+                if (!sysOk) console.warn('لم يصل الحجز لمنظومة الإدارة:', n.reason);
+                return { status: 'success', sysOk: sysOk };
             })
-            .then(response => response.json())
             .then(data => {
                 if(data.status === 'success') {
                     lastSavedTeacher = record.teacher;
