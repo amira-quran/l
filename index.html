@@ -601,6 +601,21 @@
         // ===== الربط مع منظومة إدارة المركز (الحجز يُسجَّل هناك أيضاً وقوائم الطالبات منها) =====
         const SYSTEM_URL = "https://script.google.com/macros/s/AKfycbwCmU8pdw_5Uwp3v0QWj7jtE-yI4FPSSBaACNVOTBEQMCn0cvEFcwMeQMzx2pHNdnCj/exec";
         const SYSTEM_FORM_KEY = "lateefa-exams-2026"; // نفس EXAM_FORM_KEY في code.gs
+        // ===== إشعارات البريد الإلكتروني =====
+        const ADMIN_EMAIL = "amiraaesha@gmail.com";
+        const EMAIL_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzF17bnWlDfspW65XnPBAQcMjFmNhcivbYZ41CiO9Uj0ET4X9ksjIew-y_qp8lvuSx9/exec";
+        const EMAIL_FORM_KEY = "lateefa-email-2026";
+
+        function sendEmailNotification(record) {
+            if (!EMAIL_SCRIPT_URL.startsWith("http")) return Promise.resolve(false);
+            return fetch(EMAIL_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ key: EMAIL_FORM_KEY, record: record }),
+                redirect: 'follow',
+                keepalive: true
+            }).then(r => r.json()).then(j => !!j.ok).catch(() => false);
+        }
         function systemCall(action, payload) {
             payload = Object.assign({ key: SYSTEM_FORM_KEY }, payload || {});
             return fetch(SYSTEM_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, payload: payload }), redirect: 'follow' })
@@ -1118,6 +1133,9 @@
                     document.getElementById('dayNameDisplay').innerText = ''; 
                     resetDynamicProgramFields();
                     showToast('تم الحفظ في قاعدة البيانات بنجاح!');
+                    sendEmailNotification(record).then(sent => {
+                        if (!sent) showToast('تم الحفظ، لكن تعذر إرسال الإشعار البريدي');
+                    });
                     
                     btn.innerHTML = 'حفظ السجل في قاعدة البيانات';
                     btn.disabled = false;
